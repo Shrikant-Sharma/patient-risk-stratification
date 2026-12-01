@@ -9,9 +9,9 @@ A machine learning project that predicts heart disease risk from 13 clinical inp
 
 It is a portfolio project on public research data. It is not a medical device and must not be used on real patients.
 
-**Status, November 26, 2026.** Version 2 rebuilt the modeling half as scripts, corrected how the model is scored, and added monitoring. I ran every script and the 29 tests on my own Windows machine on November 26, 2026, and every number below is from that run ([results/RUN_SUMMARY.md](results/RUN_SUMMARY.md)). The same day I deployed the API on Render's free plan and pointed the AWS Lambda address of version 1 at version 2. Both passed the live check: 20 known patients, each within 0.0001 of the recorded score. Two decisions were mine to make, and I made one change of my own: see [DECISIONS.md](DECISIONS.md).
+**Status, November 26, 2026.** Version 2 rebuilt the modeling half as scripts, corrected how the model is scored, and added monitoring. The main result is a nested cross-validated AUC of 0.88 (0.87 to 0.89 over five seeds), with recall 0.92 out-of-fold at the threshold I chose. I ran every script and the 29 tests on my own Windows machine on November 26 and 27, 2026. Every number from the scripts in `pipeline/` is from those runs ([results/RUN_SUMMARY.md](results/RUN_SUMMARY.md)). The G-computation and survival numbers come from the notebooks of May 2026. The same day I deployed the API on Render's free plan and pointed the AWS Lambda address of version 1 at version 2. Both passed the live check: 20 known patients, each within 0.0001 of the recorded score. I decided that one missed patient costs as much as 3 false alarms, which sets the threshold at 0.222, and kept the drift rule as built. Both decisions and one change of my own are in [DECISIONS.md](DECISIONS.md).
 
-**Live API:** https://patient-risk-api.onrender.com/docs on Render (a free instance that sleeps when idle: the first request after a sleep took 27 seconds) and https://fcwkvdgi7lo2hp2xtfmyxzieia0xmfwr.lambda-url.us-east-1.on.aws/docs on AWS Lambda (first request after the update: 7 seconds). Both serve version 2 since November 26, 2026.
+**Live API:** https://patient-risk-api.onrender.com/docs on Render (a free instance that sleeps when idle and can take up to a minute to wake: 27 seconds when I measured it) and https://fcwkvdgi7lo2hp2xtfmyxzieia0xmfwr.lambda-url.us-east-1.on.aws/docs on AWS Lambda (first request after the update: 7 seconds). Both serve version 2 since November 26, 2026.
 
 ---
 
@@ -76,7 +76,7 @@ The unadjusted difference was +2.54 kg. After adjustment, matching gives +3.27 k
 
 **Deployment files:** Render blueprint (`render.yaml`), Docker (multi-stage), AWS Lambda container image with Mangum
 
-**Checks:** pytest on every push and a weekly live check, both in GitHub Actions
+**Checks:** pytest on every push, and a live check set to run weekly on Mondays, run by hand on November 26, 2026. Both in GitHub Actions
 
 ---
 
@@ -103,7 +103,7 @@ patient-risk-stratification/
 ├── tests/test_api.py                     29 offline checks
 ├── notebooks/                            01 to 05: how the project was first built
 ├── reports/figures/                      Plots from the notebooks
-├── .github/workflows/                    tests.yml (every push), weekly_check.yml (Mondays)
+├── .github/workflows/                    tests.yml (every push), weekly_check.yml (set for Mondays)
 ├── run_all.py                            Runs every step in order and keeps a log
 ├── decision.json                         The cost ratio that sets the threshold
 ├── DECISIONS.md                          My two decisions, my own change, and nineteen choices built in
@@ -156,6 +156,8 @@ The table is one seed. `pipeline/09_seed_check.py` trains both sides of each com
 
 ![Model Comparison](reports/figures/model_comparison.png)
 
+*Version 1, May 2026: test-set scores from one split and one seed. The five families sit within 0.03 of each other, and none is claimed to beat another.*
+
 ### 4. Explainability: SHAP
 
 SHAP TreeExplainer applied to the tuned XGBoost. Global feature importance and per-patient force plots generated.
@@ -164,7 +166,7 @@ SHAP TreeExplainer applied to the tuned XGBoost. Global feature importance and p
 
 The model independently rediscovered a counterintuitive clinical finding from EDA: patients reporting *asymptomatic* chest pain (cp=4) had the highest disease rates. This alignment between EDA and SHAP feature importance gave confidence the model was learning real clinical patterns rather than spurious noise.
 
-Per-patient explanations available via the `/explain` API endpoint, enabling clinicians to verify any prediction:
+Each prediction can be explained through `/explain`: which inputs pushed this patient's score up, and which pushed it down. An example:
 
 ![SHAP Waterfall: Disease patient](reports/figures/shap_waterfall_disease.png)
 
@@ -180,7 +182,7 @@ Both choices are made on out-of-fold scores: each of the 242 training patients i
 | Platt scaling | 0.142 | 0.069 |
 | Isotonic regression | 0.151 | 0.049 |
 
-The rule was fixed first: the raw score is served unless a calibrator lowers the Brier score by more than chance. Neither did: Platt scaling was level with the raw score, isotonic regression was worse, and the 95% intervals of both differences include zero. So the raw score is served. The reliability curve from the notebooks:
+The rule was fixed first: the raw score is served unless a calibrator lowers the Brier score by more than chance. Neither did: Platt scaling was level with the raw score, isotonic regression was worse, and the 95% intervals of both differences include zero. So the raw score is served. The reliability curve from the notebooks (version 1, test set):
 
 ![Reliability Curve](reports/figures/calibration_comparison.png)
 
@@ -346,7 +348,7 @@ A few engineering and methodological issues debugged during build, included here
 
 **2. Multi-stage Docker + non-root user permissions clash.** Builder-stage dependencies came over with root ownership and 700 permissions; the non-root runtime user (`apiuser`) couldn't execute uvicorn. Fixed with `COPY --from=builder --chown=apiuser:apiuser`. Lesson: when combining multi-stage builds with non-root users (both security best practices), ownership must be transferred explicitly during COPY.
 
-**3. Calibration is a hypothesis, not a tool.** Platt scaling degraded Brier on this dataset despite intuition suggesting it would help. Three reasons: model was already near-calibrated, CV calibration variance on 262 training rows exceeded the calibration gain, and the reliability curve had non-monotonic deviation that a single sigmoid couldn't fully correct. Reported both metrics and shipped the raw model with documented reliability. That was version 1, measured on the test set. Version 2 compares raw, Platt and isotonic on cross-fitted out-of-fold scores (section 5) and reaches the same choice.
+**3. Calibration is a hypothesis, not a tool.** (Version 1, on the test set.) Platt scaling degraded Brier on this dataset despite intuition suggesting it would help. Three reasons: model was already near-calibrated, CV calibration variance on 262 training rows exceeded the calibration gain, and the reliability curve had non-monotonic deviation that a single sigmoid couldn't fully correct. Reported both metrics and shipped the raw model with documented reliability. That was version 1, measured on the test set. Version 2 compares raw, Platt and isotonic on cross-fitted out-of-fold scores (section 5) and reaches the same choice. Cross-fitted in version 2, Platt was level with the raw score (0.142 against 0.143).
 
 **4. Two independent estimators converging is the strongest evidence pattern.** For both causal inference (PSM + G-computation) and survival analysis (Cox PH + RSF), I deliberately fit two methodologically distinct estimators on the same problem. Three-way convergence within 0.2 kg on the causal effect, and within 0.002 on survival concordance, across models with completely different assumptions, is far more credible than any single point estimate. Lesson: when defensibility matters more than speed, fit a method-independent cross-check.
 
