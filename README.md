@@ -224,7 +224,7 @@ This is a replay. There is no live traffic, and no outcome labels arrive at the 
 
 - **Render** (`render.yaml`): a free web service, 512 MB. Live since November 26, 2026: the build took 1 minute 34 seconds. It sleeps after 15 minutes without traffic, the first request after a sleep took 27 seconds, and its disk is cleared on restart, so the request log there is short-lived.
 - **Docker** (`Dockerfile`): multi-stage build, slim Python base, non-root user, health check.
-- **AWS Lambda** (`Dockerfile.lambda`): AWS's Python 3.13 base image, with Mangum turning a Lambda event into a request. Version 1 ran this way behind a public Function URL from May 2026. On November 26, 2026 I pushed version 2's image to the same repository and pointed the same function at it, so the address did not change. The image is 745 MB as stored, the first request after the update took 7 seconds, and later requests about 0.13 seconds. Version 1's image is kept as the way back.
+- **AWS Lambda** (`Dockerfile.lambda`): AWS's Python 3.13 base image, with Mangum turning a Lambda event into a request. Version 1 ran this way behind a public Function URL from May 2026. On November 26, 2026 I pushed version 2's image to the same Amazon ECR repository and pointed the same function at it, so the address did not change. The image is 745 MB as stored, the first request after the update took 7 seconds, and later requests about 0.13 seconds. Version 1's image is kept as the way back.
 
 ### 7. Causal Inference: ATT of Smoking Cessation on Weight Change
 
