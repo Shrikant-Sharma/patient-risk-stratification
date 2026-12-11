@@ -83,6 +83,21 @@ known patients against their recorded scores, and reads the drift check.
 The drift check was tried on replayed patients, not on live traffic: there is none. On the free hosting
 plan the log is cleared whenever the service restarts.
 
+## Load test
+
+Run on December 11, 2026 with `pipeline/10_load_test.py`. The pass mark was set first: a 95th percentile
+response time under 500 ms at every level, with no errors (`DECISIONS.md`, decision 3).
+
+| Target | Levels, requests a second | Errors | Median | Highest 95th percentile | First request | Verdict |
+|---|---|---|---|---|---|---|
+| My laptop, one uvicorn worker | 10, 50, 100, 200 | 0 of 5,400 | 3.0 to 3.2 ms | 24.4 ms | 15 ms | pass |
+| AWS Lambda, called from my laptop | 2, 5, 10 | 0 of 340 | 129 to 133 ms | 1,513.5 ms, at 5 a second | 2.1 seconds | fail at 5 a second |
+
+On Lambda the usual answer took about 130 ms at every level. The failure is a few answers of 1.5 to 1.9
+seconds at 5 a second, most likely new copies of the function starting cold. It is one worker on a laptop
+and one Lambda function at up to 10 requests a second. It says nothing about real use, and the Render copy
+was not load tested.
+
 ## Retraining rules
 
 These rules are written down. None has ever fired, and no outcome labels arrive at this API.

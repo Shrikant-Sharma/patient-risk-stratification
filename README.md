@@ -11,6 +11,8 @@ It is a portfolio project on public research data. It is not a medical device an
 
 **Status, November 26, 2026.** Version 2 rebuilt the modeling half as scripts, corrected how the model is scored, and added monitoring. The main result is a nested cross-validated AUC of 0.88 (0.87 to 0.89 over five seeds), with recall 0.92 out-of-fold at the threshold I chose. I ran every script and the 29 tests on my own Windows machine on November 26 and 27, 2026. Every number from the scripts in `pipeline/` is from those runs ([results/RUN_SUMMARY.md](results/RUN_SUMMARY.md)). The G-computation and survival numbers come from the notebooks of May 2026. The same day I deployed the API on Render's free plan and pointed the AWS Lambda address of version 1 at version 2. Both passed the live check: 20 known patients, each within 0.0001 of the recorded score. I decided that one missed patient costs as much as 3 false alarms, which sets the threshold at 0.222, and kept the drift rule as built. Both decisions and one change of my own are in [DECISIONS.md](DECISIONS.md).
 
+**Size.** The model is trained on 303 patients with 13 inputs. The causal and survival parts use the NHEFS cohort of 1,629 people (1,566 with the weight data the causal estimate needs). Every script runs on a laptop: the whole pipeline took 220 seconds on mine. In a load test on December 11, 2026 the API held 200 requests a second on that laptop, the highest rate I tested, with a 95th percentile of 20 ms and no errors. On AWS Lambda it passed my 500 ms limit at 2 and 10 requests a second and failed it at 5 (section 6).
+
 **Live API:** https://patient-risk-api.onrender.com/docs on Render (a free instance that sleeps when idle and can take up to a minute to wake: 27 seconds when I measured it) and https://fcwkvdgi7lo2hp2xtfmyxzieia0xmfwr.lambda-url.us-east-1.on.aws/docs on AWS Lambda (first request after the update: 7 seconds). Both serve version 2 since November 26, 2026.
 
 ---
@@ -92,6 +94,7 @@ patient-risk-stratification/
 │   ├── 04_causal_checks.py               Refutation checks on the headline estimator
 │   ├── 05_drift_monitor.py               Replay patients, read the drift check, compare alert rules
 │   ├── 06_live_check.py                  Check a running API from outside
+│   ├── 10_load_test.py                   Response times and errors as requests arrive faster
 │   └── common.py                         Data, split, model and search, shared
 ├── src/
 │   ├── app.py                            FastAPI service
@@ -100,7 +103,7 @@ patient-risk-stratification/
 │   └── monitoring.py                     Request log and drift check
 ├── models/                               xgb_v2.json, model_metadata.json, known_answers.json (and version 1's files)
 ├── results/                              What each pipeline step measured, as JSON
-├── tests/test_api.py                     29 offline checks
+├── tests/                                35 offline checks: test_api.py (29), test_load_test.py (6)
 ├── notebooks/                            01 to 05: how the project was first built
 ├── reports/figures/                      Plots from the notebooks
 ├── .github/workflows/                    tests.yml (every push), weekly_check.yml (set for Mondays)
@@ -226,6 +229,31 @@ This is a replay. There is no live traffic, and no outcome labels arrive at the 
 - **Docker** (`Dockerfile`): multi-stage build, slim Python base, non-root user, health check.
 - **AWS Lambda** (`Dockerfile.lambda`): AWS's Python 3.13 base image, with Mangum turning a Lambda event into a request. Version 1 ran this way behind a public Function URL from May 2026. On November 26, 2026 I pushed version 2's image to the same Amazon ECR repository and pointed the same function at it, so the address did not change. The image is 745 MB as stored, the first request after the update took 7 seconds, and later requests about 0.13 seconds. Version 1's image is kept as the way back.
 
+**Load test** (`pipeline/10_load_test.py`, December 11, 2026). It sends `POST /predict` on a fixed timetable at rising rates, so a request leaves on time whether or not the earlier ones have come back, and records how long the answers take. Its requests are marked, so they stay out of the request log and the drift check. The pass mark was set before anything ran: a 95th percentile under 500 ms at every level, with no errors ([DECISIONS.md](DECISIONS.md), decision 3).
+
+On my laptop (Windows 11, AMD Ryzen 7 4800H, one uvicorn worker, the test client on the same machine). First request: 15 ms. Verdict: **pass**.
+
+| Asked, a second | Achieved | Sent | Errors | Median | 95th | 99th | Slowest |
+|---|---|---|---|---|---|---|---|
+| 10 | 10.06 | 150 | 0 | 3.0 ms | 24.4 ms | 27.4 ms | 75.9 ms |
+| 50 | 50.06 | 750 | 0 | 3.0 ms | 3.8 ms | 20.5 ms | 26.3 ms |
+| 100 | 100.03 | 1,500 | 0 | 3.2 ms | 15.2 ms | 26.0 ms | 28.4 ms |
+| 200 | 200.01 | 3,000 | 0 | 3.2 ms | 19.9 ms | 61.1 ms | 98.7 ms |
+
+The median stays at 3 ms from 10 to 200 a second, so no queue built. 200 a second is the highest rate I tested, not a ceiling I found. At 10 a second the 95th percentile rests on the 8 slowest of 150 requests, which is why it reads higher than at 50.
+
+On AWS Lambda, called from my laptop over a home connection, at the light levels. First request: 2.1 seconds. Verdict: **fail at 5 a second**.
+
+| Asked, a second | Achieved | Sent | Errors | Median | 95th | 99th | Slowest |
+|---|---|---|---|---|---|---|---|
+| 2 | 2.04 | 40 | 0 | 133.1 ms | 148.1 ms | 154.5 ms | 157.6 ms |
+| 5 | 5.02 | 100 | 0 | 130.3 ms | 1,513.5 ms | 1,861.0 ms | 1,896.8 ms |
+| 10 | 9.98 | 200 | 0 | 128.6 ms | 147.9 ms | 153.9 ms | 163.7 ms |
+
+Every request was answered, and the median held at about 130 ms at every level, most of it the trip over the network. At 5 a second at least 5 of the 100 answers took 1.5 to 1.9 seconds, close to the first request's time, and at 10 a second the 95th percentile was back to 148 ms. The likely cause is Lambda starting more copies of the function as requests began to overlap, with each new copy making its first caller wait through a cold start. This test does not prove that: the function's log would. I kept the first run as the result and did not run it again to get a pass.
+
+What this does not show: it is one uvicorn worker on a laptop and one Lambda function at up to 10 requests a second, for 15 or 20 seconds a level. It is not a claim about how many people could use the service. The Render copy was not load tested.
+
 ### 7. Causal Inference: ATT of Smoking Cessation on Weight Change
 
 This part asks a different kind of question: estimating *causal* effects rather than predictive ones. Built on the NHEFS dataset (National Health Epidemiologic Follow-up Study, 1971–1982, 1,629 subjects), the canonical teaching dataset from Hernán & Robins' *Causal Inference: What If*. The analysis follows the DoWhy 4-step framework.
@@ -302,7 +330,7 @@ pip install -r requirements-pipeline.txt
 python -m pytest -q
 ```
 
-The tests pass on a fresh clone, before any script has been run: 29 passed. Then, in order:
+The tests pass on a fresh clone, before any script has been run: 35 passed. Then, in order:
 
 ```bash
 python pipeline/00_fetch_data.py
@@ -314,7 +342,7 @@ python pipeline/05_drift_monitor.py --replay
 python pipeline/05_drift_monitor.py --limits
 ```
 
-`python run_all.py` runs all of these in order, then the API check and the tests, and writes `results/run_log.txt`. `python pipeline/07_threshold_bootstrap.py` is my own change and runs after step 02. `python pipeline/08_weighting_check.py` (weighting beside matching) and `python pipeline/09_seed_check.py` (five seeds, about 7 minutes) are two later checks.
+`python run_all.py` runs all of these in order, then the API check and the tests, and writes `results/run_log.txt`. `python pipeline/07_threshold_bootstrap.py` is my own change and runs after step 02. `python pipeline/10_load_test.py --local` is the load test (about 2 minutes). `python pipeline/08_weighting_check.py` (weighting beside matching) and `python pipeline/09_seed_check.py` (five seeds, about 7 minutes) are two later checks.
 
 With the pinned packages on Python 3.13 these reproduce the files in `results/` and `models/` on the same operating system: mine is Windows 11. Across Windows and Linux every number that passes through an XGBoost fit differs in the second or third decimal, because XGBoost's row and column sampling draws a different sample on the two systems with the same seed. Scoring does not differ: the model file trained on Windows gives the recorded scores on Linux. [results/RUN_SUMMARY.md](results/RUN_SUMMARY.md) sets my run beside the Linux reference run, row by row.
 

@@ -1,0 +1,53 @@
+{
+ "target": "lambda",
+ "address": "https://fcwkvdgi7lo2hp2xtfmyxzieia0xmfwr.lambda-url.us-east-1.on.aws",
+ "date": "2026-12-11T10:55:11-05:00",
+ "first_request_ms": 2107.0,
+ "endpoint": "POST /predict",
+ "p95_limit_ms": 500,
+ "verdict": "fail at 5 a second",
+ "levels": [
+  {
+   "requests_per_second_asked": 2,
+   "seconds": 20,
+   "sent": 40,
+   "answered": 40,
+   "errors": 0,
+   "error_rate": 0.0,
+   "errors_by_kind": {},
+   "requests_per_second_achieved": 2.04,
+   "median_ms": 133.1,
+   "p95_ms": 148.1,
+   "p99_ms": 154.5,
+   "slowest_ms": 157.6
+  },
+  {
+   "requests_per_second_asked": 5,
+   "seconds": 20,
+   "sent": 100,
+   "answered": 100,
+   "errors": 0,
+   "error_rate": 0.0,
+   "errors_by_kind": {},
+   "requests_per_second_achieved": 5.02,
+   "median_ms": 130.3,
+   "p95_ms": 1513.5,
+   "p99_ms": 1861.0,
+   "slowest_ms": 1896.8
+  },
+  {
+   "requests_per_second_asked": 10,
+   "seconds": 20,
+   "sent": 200,
+   "answered": 200,
+   "errors": 0,
+   "error_rate": 0.0,
+   "errors_by_kind": {},
+   "requests_per_second_achieved": 9.98,
+   "median_ms": 128.6,
+   "p95_ms": 147.9,
+   "p99_ms": 153.9,
+   "slowest_ms": 163.7
+  }
+ ]
+}

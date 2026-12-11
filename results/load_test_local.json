@@ -1,0 +1,67 @@
+{
+ "target": "local",
+ "address": "this machine, one uvicorn worker",
+ "date": "2026-12-11T10:50:55-05:00",
+ "first_request_ms": 14.9,
+ "endpoint": "POST /predict",
+ "p95_limit_ms": 500,
+ "verdict": "pass",
+ "levels": [
+  {
+   "requests_per_second_asked": 10,
+   "seconds": 15,
+   "sent": 150,
+   "answered": 150,
+   "errors": 0,
+   "error_rate": 0.0,
+   "errors_by_kind": {},
+   "requests_per_second_achieved": 10.06,
+   "median_ms": 3.0,
+   "p95_ms": 24.4,
+   "p99_ms": 27.4,
+   "slowest_ms": 75.9
+  },
+  {
+   "requests_per_second_asked": 50,
+   "seconds": 15,
+   "sent": 750,
+   "answered": 750,
+   "errors": 0,
+   "error_rate": 0.0,
+   "errors_by_kind": {},
+   "requests_per_second_achieved": 50.06,
+   "median_ms": 3.0,
+   "p95_ms": 3.8,
+   "p99_ms": 20.5,
+   "slowest_ms": 26.3
+  },
+  {
+   "requests_per_second_asked": 100,
+   "seconds": 15,
+   "sent": 1500,
+   "answered": 1500,
+   "errors": 0,
+   "error_rate": 0.0,
+   "errors_by_kind": {},
+   "requests_per_second_achieved": 100.03,
+   "median_ms": 3.2,
+   "p95_ms": 15.2,
+   "p99_ms": 26.0,
+   "slowest_ms": 28.4
+  },
+  {
+   "requests_per_second_asked": 200,
+   "seconds": 15,
+   "sent": 3000,
+   "answered": 3000,
+   "errors": 0,
+   "error_rate": 0.0,
+   "errors_by_kind": {},
+   "requests_per_second_achieved": 200.01,
+   "median_ms": 3.2,
+   "p95_ms": 19.9,
+   "p99_ms": 61.1,
+   "slowest_ms": 98.7
+  }
+ ]
+}
