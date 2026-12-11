@@ -8,7 +8,7 @@ Every number here is from my own run of November 26, 2026, on Windows 11 and Pyt
 packages. The build's reference run of November 23 was on Linux and gave slightly different numbers:
 `results/RUN_SUMMARY.md` sets the two side by side and says why.
 
-## Part 1. My two decisions and my own change
+## Part 1. My three decisions and my own change
 
 ### Decision 1. What a miss costs against a false alarm
 
@@ -92,6 +92,54 @@ took it. In my run it is the only rule that stays quiet on both unchanged stream
 and still alerts on all three shifted streams in every draw. An alert that fires three times in four
 when nothing has changed would not be read. The cost: a small change in one input shows as "watch" and
 not as an alert, and the limits rest on 242 training patients.
+
+### Decision 3. The response time that counts as a pass
+
+**The question.** `pipeline/10_load_test.py` sends requests faster and faster and records how long the
+answers take. It needs one number to judge them by: the 95th percentile response time that counts as a
+pass. The number is in `decision.json` as `load_test_p95_limit_ms`. A level passes when it has no errors
+and 95 of every 100 answers come back under the limit. The first request is reported on its own and is
+not judged by it.
+
+**The options.**
+
+| Limit | What it means | What it costs |
+|---|---|---|
+| 100 ms | Fast enough for another program calling the API in a loop | Lambda cannot pass from my laptop. One request there took about 130 ms on November 26, most of it the trip over my network |
+| 250 ms | A person does not notice the wait | About twice Lambda's usual time, so one slow moment on a home network can fail a level the service handled well |
+| 500 ms | A person filling in a form sees the score at once | A looser number |
+| 1,000 ms | The answer arrives within a second | Too loose to show anything: a queue could build and still pass |
+
+**My limit and the reason (December 11, 2026).** 500 ms. I asked for a recommended choice, checked it
+against the options and took it. The reason is the use, not the result. This API scores one patient at a
+time for a person to read, so the limit is what a person at a screen accepts. It is one number for my
+laptop and for Lambda, and 500 ms leaves the network enough room that a failure points at the service
+and not at my connection. I set it before the first load test ran, so the verdict cannot be fitted to
+the numbers. For a program that calls the API in a loop I would set 100 ms and test from inside AWS.
+
+**What I expected, written before it ran.** I asked for the two numbers to be picked for me, and they were these, on
+December 11, 2026, before any load test ran. The laptop holds 100 requests a second under the limit and
+crosses it at 200. The reasoning: one request took about 10 ms on November 26, and one uvicorn worker
+answers one request at a time, so it can clear about 100 a second and a queue builds past that. Lambda's
+cold start: about 5 seconds. The reasoning: 7.1 seconds on November 26 included loading a new image for
+the first time, so a later cold start should be shorter.
+
+**The result.** Run on December 11, 2026, from my laptop. Both predictions were wrong, and both in the
+same direction: the service was faster than expected.
+
+| Target | Predicted | What happened |
+|---|---|---|
+| My laptop, one uvicorn worker | Holds 100 a second, crosses 500 ms at 200 | Passed at all four levels. At 200 a second the 95th percentile was 19.9 ms, with no errors in 5,400 requests |
+| Lambda, cold start | About 5 seconds | 2.1 seconds |
+| Lambda, light levels | No prediction was written | Failed the limit at 5 a second (95th percentile 1,513.5 ms). Passed at 2 and at 10 (148 ms). No errors in 340 requests |
+
+**What I take from it.** The 10 ms I reasoned from was a whole round trip of a slower client. The server's
+own work is about 3 ms, so one worker has more room than I thought, and my test stopped at 200 a second
+without finding the ceiling. On Lambda the usual answer takes about 130 ms whatever the rate. What fails
+my limit is the cold start, and it shows up when the rate steps up, not only after a sleep: most likely
+Lambda started new copies of the function at 5 a second. I did not run it again to get a pass. If this
+served people, I would keep copies warm, or accept the cold start and say so. The files are
+`results/load_test_local.json` and `results/load_test_lambda.json`.
 
 ### My own change: how far the threshold moves
 
