@@ -93,6 +93,12 @@ def _score(features, endpoint, check=None):
     return probability, flagged
 
 
+@app.get("/monitoring/ingestion", tags=["monitoring"])
+async def ingestion():
+    """Log delivery since this worker started."""
+    return monitoring.ingestion_status()
+
+
 @app.get("/health", response_model=HealthResponse, tags=["meta"])
 async def health():
     """The service is up and the model is loaded."""

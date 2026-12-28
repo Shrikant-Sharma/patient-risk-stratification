@@ -16,6 +16,7 @@ input is over its strict limit. Watch: one input is over its limit and under the
 import json
 import os
 import time
+from threading import Lock
 from pathlib import Path
 
 import numpy as np
@@ -24,6 +25,15 @@ WINDOWS = [30, 50, 100]
 PERCENTILE = 99
 STRICT_PERCENTILE = 99.9
 SCORE = "score"
+
+
+_status_lock = Lock()
+_ingestion = {"failed_writes": 0, "last_success_utc": None}
+
+
+def ingestion_status():
+    with _status_lock:
+        return dict(_ingestion)
 
 
 def log_path():
@@ -40,7 +50,11 @@ def log_request(features, raw_score, probability, flagged, model_version, endpoi
         with open(path, "a", encoding="utf-8") as f:
             f.write(json.dumps(line) + "\n")
     except OSError:
-        pass
+        with _status_lock:
+            _ingestion["failed_writes"] += 1
+        return None
+    with _status_lock:
+        _ingestion["last_success_utc"] = line["time"]
     return line
 
 
