@@ -273,7 +273,7 @@ This part asks a different kind of question: estimating *causal* effects rather 
 
 The three estimates sit within about 0.2 kg of each other, from estimators that rest on different models.
 
-**4. Refute: checks on the estimator the headline comes from** (`pipeline/04_causal_checks.py`). The notebook ran DoWhy's three refuters on DoWhy's own default matching, which gives 2.04 kg, so they said nothing about the 3.27 kg above. Version 2 wraps the matching estimator in one function, so every check fits the propensity model and matches again:
+**4. Refute: checks on the estimator the headline comes from** (`pipeline/04_causal_checks.py`). In the first version, DoWhy’s default matching gave +2.04 kg. The notebook’s three refuters checked that estimate, leaving the headline +3.27 kg untested. Version 2 reruns my propensity model and matching procedure for every check.
 
 | Check | What should happen | What happened (200 runs each) |
 |---|---|---|
@@ -380,7 +380,7 @@ A few engineering and methodological issues debugged during build, included here
 
 **4. Two independent estimators converging is the strongest evidence pattern.** For both causal inference (PSM + G-computation) and survival analysis (Cox PH + RSF), I deliberately fit two methodologically distinct estimators on the same problem. Three-way convergence within 0.2 kg on the causal effect, and within 0.002 on survival concordance, across models with completely different assumptions, is far more credible than any single point estimate. Lesson: when defensibility matters more than speed, fit a method-independent cross-check.
 
-**5. Library defaults can systematically bias causal estimates.** DoWhy's default `propensity_score_matching` produced +2.04 kg versus my custom Hernán-Robins implementation's +3.27 kg, a 1.2 kg gap traceable to four specific defaults: L2 penalty (vs unpenalized), linear-only confounder terms (vs quadratics on continuous variables), no caliper (vs 0.2-SD), and matching with replacement (vs without). Lesson: causal libraries are most valuable for the framework and refutation tests; for the actual estimate, specify the propensity model and matching parameters explicitly rather than accepting defaults.
+**5. Check that the propensity model converged.** I first attributed the gap between DoWhy’s +2.04 kg and my +3.27 kg to four modeling defaults. I missed a convergence warning. With unscaled inputs, the logistic solver hit its 100-iteration limit in every run. On this computer, the saved covariate order and 40 shuffles (seed 42) gave estimates from +2.042 to +3.143 kg. After I standardized the inputs and raised the limit to 5,000, every fit converged in 10 iterations and gave +3.460 kg. My own matching estimate stayed at +3.270 kg and G-computation at +3.473 kg.
 
 **6. Unadjusted Kaplan-Meier curves can actively reverse a true causal effect.** On NHEFS 10-year mortality, the unadjusted log-rank showed quitters with significantly worse survival (p = 0.005). After Cox PH adjustment for age and other confounders, the effect attenuated to HR 1.03 (p = 0.78), fully null. The unadjusted picture wasn't just imprecise, it was directionally wrong. Lesson: never report unadjusted survival comparisons as evidence of treatment effect in observational data without an adjusted analysis alongside.
 
