@@ -193,8 +193,8 @@ def drift_report(rows, reference):
     window = window_for(len(rows))
     if window is None:
         return {"status": "not enough requests", "requests_logged": len(rows), "needed": min(WINDOWS)}
-    rows = rows[-window:]
     out = {"window": window, "requests_logged": len(rows), "features": {}}
+    rows = rows[-window:]
     for name, f in reference["features"].items():
         values = [r["raw_score"] if name == SCORE else r["features"][name] for r in rows]
         value, limit, strict = psi(f["counts"], counts(values, f)), f["limits"][str(window)], f["strict_limits"][str(window)]
