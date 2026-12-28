@@ -74,7 +74,7 @@ def summarize(rate, seconds, outcomes, wall):
         "errors_by_kind": kinds,
         "requests_per_second_achieved": round(len(outcomes) / wall, 2) if wall else None,
         "median_ms": round(statistics.median(times), 1) if times else None,
-        "p95_ms": round(percentile(times, 95), 1) if times else None,
+        "p95_ms": percentile(times, 95),
         "p99_ms": round(percentile(times, 99), 1) if times else None,
         "slowest_ms": round(max(times), 1) if times else None,
     }
@@ -177,7 +177,7 @@ def verdict(levels, limit_ms):
     if limit_ms is None:
         return "no limit set: add load_test_p95_limit_ms to decision.json"
     failed = [l["requests_per_second_asked"] for l in levels
-              if l["errors"] or l["p95_ms"] is None or l["p95_ms"] > limit_ms]
+              if l["errors"] or l["p95_ms"] is None or l["p95_ms"] >= limit_ms]
     return "pass" if not failed else "fail at " + ", ".join(f"{r} a second" for r in failed)
 
 
@@ -244,7 +244,7 @@ def main(args):
     print(f"{'asked/s':>8} {'got/s':>7} {'sent':>6} {'errors':>7} {'median':>8} {'p95':>8} {'p99':>8} {'slowest':>8}  (ms)")
     for r in rows:
         print(f"{r['requests_per_second_asked']:>8} {r['requests_per_second_achieved']:>7} {r['sent']:>6} {r['errors']:>7} "
-              f"{r['median_ms'] or '-':>8} {r['p95_ms'] or '-':>8} {r['p99_ms'] or '-':>8} {r['slowest_ms'] or '-':>8}")
+              f"{r['median_ms'] or '-':>8} {round(r['p95_ms'], 1) if r['p95_ms'] is not None else '-':>8} {r['p99_ms'] or '-':>8} {r['slowest_ms'] or '-':>8}")
     for r in rows:
         if r["errors_by_kind"]:
             print(f"  errors at {r['requests_per_second_asked']} a second: {r['errors_by_kind']}")
