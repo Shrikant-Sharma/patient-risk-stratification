@@ -154,7 +154,7 @@ async def model_facts():
 async def drift():
     """Compare the latest requests in this instance's log with the training patients."""
     _, meta = _ready()
-    return monitoring.drift_report(monitoring.read_log(), meta["drift_reference"])
+    return monitoring.current_drift(meta["model_version"], meta["drift_reference"])
 
 
 @app.get("/", tags=["meta"])

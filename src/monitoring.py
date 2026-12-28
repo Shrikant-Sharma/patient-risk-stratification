@@ -18,6 +18,8 @@ import os
 import time
 from threading import Lock
 from pathlib import Path
+from collections import deque
+from threading import RLock
 
 import numpy as np
 
@@ -47,7 +49,7 @@ def log_request(features, raw_score, probability, flagged, model_version, endpoi
     try:
         path = log_path()
         path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "a", encoding="utf-8") as f:
+        with _log_lock, open(path, "a", encoding="utf-8") as f:
             f.write(json.dumps(line) + "\n")
     except OSError:
         with _status_lock:
@@ -58,12 +60,71 @@ def log_request(features, raw_score, probability, flagged, model_version, endpoi
     return line
 
 
+_log_lock = RLock()
+_window = {}
+
+
+def _decode(line):
+    try:
+        row = json.loads(line)
+        if (isinstance(row, dict) and isinstance(row.get("features"), dict)
+                and isinstance(row.get("model_version"), str) and row.get("flagged") in (0, 1)
+                and isinstance(row.get("raw_score"), (float, int)) and np.isfinite(row["raw_score"])):
+            return row
+    except (ValueError, TypeError):
+        pass
+    return None
+
+
 def read_log(last=None):
+    """Offline history. The live endpoint uses the incremental window below."""
     path = log_path()
     if not path.exists():
         return []
-    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    return rows[-last:] if last else rows
+    rows = deque(maxlen=last)
+    with path.open("rb") as f:
+        for line in f:
+            row = _decode(line)
+            if row is not None:
+                rows.append(row)
+    return list(rows)
+
+
+def current_drift(version, reference):
+    """Read only appended records after the first scan. Rebuild on rotation or version change."""
+    path = log_path()
+    required = set(reference["features"]) - {SCORE}
+    with _log_lock:
+        try:
+            stream = path.open("rb")
+        except FileNotFoundError:
+            _window.clear()
+            return dict(drift_report([], reference), malformed_records=0)
+        with stream:
+            stat = os.fstat(stream.fileno())
+            key = (path, stat.st_dev, stat.st_ino, version, required)
+            if _window.get("key") != key or stat.st_size < _window["offset"]:
+                _window.update(key=key, offset=0, total=0, bad=0, rows=deque(maxlen=max(WINDOWS)))
+            stream.seek(_window["offset"])
+            pending = 0
+            for line in stream:
+                if not line.endswith(b"\n"):
+                    pending = 1
+                    break
+                _window["offset"] += len(line)
+                row = _decode(line)
+                if row is None:
+                    _window["bad"] += 1
+                elif row["model_version"] == version:
+                    features = row["features"]
+                    if not all(isinstance(features.get(k), (float, int)) and np.isfinite(features[k]) for k in required):
+                        _window["bad"] += 1
+                        continue
+                    _window["rows"].append(row)
+                    _window["total"] += 1
+            report = drift_report(list(_window["rows"]), reference)
+            report.update(requests_logged=_window["total"], malformed_records=_window["bad"], pending_records=pending)
+            return report
 
 
 # ---- the reference: how the training patients are spread over a few bins ----
