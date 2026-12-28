@@ -134,6 +134,9 @@ if __name__ == "__main__":
         return {"recall_interval": c.exact_interval(row["caught"], row["caught"] + row["missed"]),
                 "precision_interval": c.exact_interval(row["caught"], row["flagged"])}
     report["at_threshold_out_of_fold"].update(intervals(report["at_threshold_out_of_fold"]))
+    report["at_threshold_out_of_fold"]["interval_scope"] = (
+        "Conditional on calibration and cut chosen on these same tuning cases. "
+        "Selection uncertainty is excluded. See test_once for independent evaluation.")
     report["half_point_out_of_fold"] = at(0.5, y, served_oof, ratio)
 
     # the one look at the 61
@@ -154,6 +157,6 @@ if __name__ == "__main__":
         print(f"  {row['ratio']:>3} to 1    {row['threshold']:.3f}     {row['flagged']:>4}    {row['caught']:>4}    {row['missed']:>4}      {row['false_alarms']:>4}       {row['recall']:.2f}     {row['precision']:.2f}")
     a, b = report["at_threshold_out_of_fold"], report["test_once"]["at_threshold"]
     print(f"served threshold {threshold:.3f} at {ratio} to 1")
-    print(f"  242 out-of-fold: recall {a['recall']:.2f} ({a['recall_interval'][0]:.2f} to {a['recall_interval'][1]:.2f}), precision {a['precision']:.2f}")
+    print(f"  242 tuning cases, conditional intervals: recall {a['recall']:.2f} ({a['recall_interval'][0]:.2f} to {a['recall_interval'][1]:.2f}), precision {a['precision']:.2f}")
     ri = report["test_once"]["recall_interval"]
     print(f"  61 test, once:   caught {b['caught']} of {b['caught'] + b['missed']} (the true rate could be as low as {ri[0]:.2f}), false alarms {b['false_alarms']}, precision {b['precision']:.2f}")
